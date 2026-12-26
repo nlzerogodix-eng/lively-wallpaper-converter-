@@ -1,0 +1,112 @@
+HOW TO CONVERT A WALLPAPER ENGINE SCENE FOR LIVELY
+
+1. UNPACK
+Unzip the download. Save the script below as extract.py next to scene.pkg, then run: python extract.py
+Some wallpapers store textures differently; try the free tool RePKG for those.
+
+----- extract.py -----
+import struct
+d = open('scene.pkg','rb').read()
+p = 0
+def num():
+    global p
+    v = struct.unpack_from('<I', d, p)[0]; p += 4
+    return v
+def text():
+    global p
+    n = num(); v = d[p:p+n].decode('utf8'); p += n
+    return v
+
+text()  # version header
+files = [(text(), num(), num()) for _ in range(num())]
+for name, off, size in files:
+    data = d[p+off:p+off+size]
+    out = name.split('/')[-1]
+    a = data.find(b'\x89PNG'); e = data.find(b'IEND', a)
+    if name.endswith('.tex') and a >= 0 and e >= 0:
+        open(out + '.png','wb').write(data[a:e+8])
+    elif name == 'scene.json' or name.endswith(('.otf','.ttf')):
+        open(out,'wb').write(data)
+----- end -----
+
+2. PICK FILES
+In a new folder put: the character image (rename to gojo.png), the Anurati font (rename to day.otf), thumbnail.jpg and preview.mp4.
+
+3. ADD TWO TEXT FILES
+Copy the blocks at the bottom of this note into index.html and LivelyInfo.json (not .txt).
+
+4. ZIP AND IMPORT
+Zip the folder's contents (not the folder), then drag the zip into Lively.
+
+COMMON CHANGES (index.html)
+Background colors: linear-gradient(#000,#778899)
+Character position/size: the img{...} line
+Weekday position/size: x, y, textLength, font-size on id="day"
+12-hour clock: change 'en-GB' to 'en-US'
+Bar height: both 120 values
+Bar color: '#fffc'
+
+POSITIONS FOR ANOTHER WALLPAPER
+scene.json is 3840x2160 with y measured from the bottom; the page is 1280x720 measured from the top.
+For an unscaled image: left = x/3 - width/6, top = 720 - y/3 - height/6
+Size on the page: width/3 by height/3
+(x, y come from "origin"; width, height from "size")
+
+----- LivelyInfo.json -----
+{
+  "AppVersion": "2.0.0.0",
+  "Title": "Gojo Clock Visualizer",
+  "Desc": "Web port of a Wallpaper Engine scene",
+  "Author": "",
+  "License": "",
+  "Contact": "",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": "--audio",
+  "Thumbnail": "thumbnail.jpg",
+  "Preview": "preview.mp4",
+  "IsAbsolutePath": false
+}
+----- end -----
+
+----- index.html -----
+<!doctype html><meta charset="utf-8">
+<style>
+@font-face{font-family:day;src:url(day.otf)}
+html,body{margin:0;height:100%;overflow:hidden;background:#000}
+#s{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:linear-gradient(#000,#778899)}
+#s>*{position:absolute;left:0;top:0}
+img{left:495.5px!important;top:62px!important;width:317px;height:658px}
+text{fill:#fff}
+</style>
+<div id="s">
+<svg width="1280" height="720">
+<text id="day" x="245" y="297" textLength="780" lengthAdjust="spacing" font-family="day, sans-serif" font-size="108"></text>
+<text id="time" x="640" y="21" text-anchor="middle" font-family="Consolas, monospace" font-size="24"></text>
+<rect x="575" y="46" width="133" height="2" fill="#aaa"/>
+</svg>
+<img src="gojo.png" alt="">
+<canvas id="c" width="1280" height="720"></canvas>
+</div>
+<script>
+const s=document.getElementById('s'),x=document.getElementById('c').getContext('2d');
+function fit(){s.style.transform=`translate(-50%,-50%) scale(${Math.max(innerWidth/1280,innerHeight/720)})`}
+onresize=fit;fit();
+function clock(){const d=new Date();
+document.getElementById('day').textContent=d.toLocaleDateString('en-US',{weekday:'long'}).toUpperCase();
+document.getElementById('time').textContent=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
+clock();setInterval(clock,1000);
+let audio=[],bars=new Array(64).fill(0);
+function livelyAudioListener(a){audio=a}
+const dots=Array.from({length:80},()=>({x:Math.random()*1280,y:Math.random()*720,v:.05+Math.random()*.2}));
+(function draw(){
+x.clearRect(0,0,1280,720);x.fillStyle='#fff6';
+for(const p of dots){p.y-=p.v;if(p.y<0)p.y=720;x.fillRect(p.x,p.y,1.5,1.5)}
+// keep bars inside the visible area when the screen crops the 16:9 stage
+const k=Math.max(innerWidth/1280,innerHeight/720),w=innerWidth/k,h=innerHeight/k,l=(1280-w)/2,b=(720+h)/2;
+x.fillStyle='#fffc';
+bars.forEach((v,i)=>{const t=Math.min(1,audio[i*2]||0);bars[i]=v+(t-v)*.25;
+x.fillRect(l+i*w/64+2,b-bars[i]*120,w/64-4,bars[i]*120)});
+requestAnimationFrame(draw)})();
+</script>
+----- end -----
